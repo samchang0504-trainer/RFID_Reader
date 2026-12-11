@@ -9,3 +9,7 @@ dist/
 
 # Logs
 *.log
+
+# 工程模式密碼設定檔（各電腦自行設定，不上傳）
+pn532_password.json
+pn532_password.json.tmp

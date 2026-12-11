@@ -6,6 +6,8 @@
 |---|---|
 | `pn532_rfid.py` | PN532 精簡驅動（UART/HSU）＋ 命令列選單 |
 | `pn532_gui.py` | Tkinter 圖形介面，底層沿用 `pn532_rfid.py` |
+| `pn532_password.py` | 修改工程模式密碼的小程式 |
+| `pn532_auth.py` | 密碼驗證與儲存（GUI 與修改密碼程式共用） |
 
 ## 支援卡片
 
@@ -78,6 +80,19 @@ py pn532_rfid.py COM3     # 直接指定 COM 埠
 5. 寫入 UID（限 CUID 可改號卡）
 6. 傾印整張卡
 
+## 工程模式密碼
+
+- 初始密碼：`00000000`
+- 修改密碼：執行修改密碼程式，輸入目前密碼與新密碼（至少 4 個字元）
+
+```powershell
+py pn532_password.py
+```
+
+- 新密碼以 PBKDF2-SHA256 加鹽雜湊存在程式旁的 `pn532_password.json`，不會以明文保存，也不會上傳到 Git
+- 每台電腦的密碼各自獨立；忘記密碼時刪除 `pn532_password.json` 即恢復初始密碼 `00000000`
+- 打包成 exe 時，`PN532_RFID.exe` 與修改密碼程式需放在同一個資料夾，才會讀到同一份密碼設定
+
 ## 安全保護
 
 - 拒絕寫入區塊 0（UID）與 Sector Trailer（每個扇區最後一塊），避免寫錯導致扇區鎖死；改 UID 請使用專用功能
@@ -94,6 +109,13 @@ py -m PyInstaller --noconsole --name PN532_RFID pn532_gui.py
 ```
 
 輸出位於 `dist\PN532_RFID\`，整個資料夾複製到目標電腦即可執行 `PN532_RFID.exe`。
+
+修改密碼程式可打包成單一 exe，再放進同一個資料夾：
+
+```powershell
+py -m PyInstaller --noconsole --onefile --name PN532_Password pn532_password.py
+copy dist\PN532_Password.exe dist\PN532_RFID\
+```
 
 ## 除錯紀錄
 

@@ -19,8 +19,8 @@ import serial
 import serial.tools.list_ports
 
 from pn532_rfid import PN532, PN532Error, hexs, uid_to_decimal, card_type
+import pn532_auth
 
-ENGINEER_PASSWORD = "REMOVED"
 DEFAULT_KEY_HEX = "FFFFFFFFFFFF"
 DEFAULT_KEY_TYPE = "A"
 PRODUCTION_BLOCK = 4      # 扇區 1 區塊 4
@@ -286,7 +286,12 @@ class App:
             pw = simpledialog.askstring("工程模式", "請輸入工程模式密碼：", show="*", parent=self.root)
             if pw is None:  # 取消
                 return
-            if pw == ENGINEER_PASSWORD:
+            try:
+                ok = pn532_auth.verify_password(pw)
+            except RuntimeError as e:
+                messagebox.showerror("密碼設定檔錯誤", str(e), parent=self.root)
+                return
+            if ok:
                 break
             messagebox.showerror("密碼錯誤", "密碼不正確，請重新輸入。", parent=self.root)
         self.engineer = True
