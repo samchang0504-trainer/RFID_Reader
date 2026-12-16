@@ -67,6 +67,27 @@ def to_plain(data):
     return data.rstrip(b"\x00").decode("utf-8", errors="replace")
 
 
+# ---- 產線模式卡號格式：與舊版「萬用 RFID開卡器」(卡號.exe) 相同 ----
+# 卡號以 ASCII 倒序、靠右放在 16 bytes 內，前面補字元 '0'(0x30)。
+# 例：12345678 -> "0000000087654321" (30*8 38 37 36 35 34 33 32 31)
+
+def exe_encode(card_no):
+    """卡號 -> 16 bytes 區塊資料（卡號.exe 格式）。"""
+    if not card_no.isascii():
+        raise ValueError("卡號只能使用英數字與半形符號（不支援中文或全形字）")
+    if len(card_no) > 16:
+        raise ValueError("卡號最多 16 碼（目前 %d 碼）" % len(card_no))
+    return card_no[::-1].encode("ascii").rjust(16, b"0")
+
+
+def exe_decode(data):
+    """16 bytes 區塊資料 -> 卡號（卡號.exe 格式）。空白卡（全 00）回傳空字串。
+    注意：此格式無法區分卡號結尾的 0 與補位的 0，結尾的 0 會被去掉。"""
+    if data == bytes(16):
+        return ""
+    return data[::-1].rstrip(b"0").decode("ascii", errors="replace")
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -169,7 +190,8 @@ class App:
         ttk.Radiobutton(self.pos_eng, text="HEX", value="hex", variable=self.fmt_var,
                         command=self._on_data_change).pack(side="left")
 
-        ttk.Label(f, text="資料（明文，0~16 碼）").pack(anchor="w", pady=(6, 0))
+        self.data_title = ttk.Label(f)
+        self.data_title.pack(anchor="w", pady=(6, 0))
         self.data_var = tk.StringVar()
         self.data_var.trace_add("write", lambda *_: self._on_data_change())
         self.data_entry = ttk.Entry(f, textvariable=self.data_var, font=("Consolas", 18))
@@ -253,6 +275,7 @@ class App:
             self.mode_btn.configure(text="回到產線模式")
             self.pos_label.pack_forget()
             self.pos_eng.pack(anchor="w")
+            self.data_title.configure(text="資料（明文 UTF-8 / HEX，最多 16 bytes）")
             for fr in self.eng_frames:
                 fr.pack(fill="x", pady=(0, 8))
             self.right.pack(side="left", fill="both", expand=True)
@@ -269,6 +292,7 @@ class App:
             self.newuid_var.set("")
             self.pos_eng.pack_forget()
             self.pos_label.pack(anchor="w")
+            self.data_title.configure(text="卡號（0~16 碼英數字，與卡號.exe 格式相同）")
             for fr in self.eng_frames:
                 fr.pack_forget()
             self.right.pack_forget()
@@ -494,9 +518,15 @@ class App:
                 raise ValueError("區塊 %d 是金鑰/權限區塊（Trailer），寫錯會鎖死扇區，已拒絕" % b)
         return b
 
+    def _decode(self, data):
+        """區塊資料轉成要顯示的文字：產線模式用卡號.exe 格式，工程模式顯示原始明文。"""
+        return to_plain(data) if self.engineer else exe_decode(data)
+
     def _payload(self):
         s = self.data_var.get()
-        if self.engineer and self.fmt_var.get() == "hex":
+        if not self.engineer:
+            return exe_encode(s)  # 產線模式：與卡號.exe 相同格式
+        if self.fmt_var.get() == "hex":
             raw = bytes.fromhex(s.replace(" ", ""))
         else:
             raw = s.encode("utf-8")
@@ -516,7 +546,7 @@ class App:
             self.need_card()
             self.pn.auth(b, key, kt)
             data = self.pn.read_block(b)
-            text = to_plain(data)
+            text = self._decode(data)
             self.result("讀取成功：%s" % (text if text else "（空白）"), True)
             self.log("區塊 %d：%s  |%s|" % (b, hexs(data), to_text(data)))
         self.bg(job)
@@ -527,7 +557,7 @@ class App:
         self.pn.write_block(b, data)
         check = self.pn.read_block(b)
         if check == data:
-            text = to_plain(check)
+            text = self._decode(check)
             if label == "清除":
                 self.result("清除成功", True)
             else:
